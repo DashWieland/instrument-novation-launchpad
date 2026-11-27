@@ -86,19 +86,47 @@ export function chooseFigure(prev, chord) {
   return null;
 }
 
-// Flow's figure: a voice inside the choir (alto, tenor or bass, of those
-// singing) holds its old note into the new chord and falls a step to its own
-// note a moment later, on its own. The melody is never held back, so the
-// chord still answers the press at once; a lead-in figure would need the
-// next chord before it is played. A dissonant suspension (the held note not
-// in the new chord) is preferred, then the alto's before the tenor's before
-// the bass's. None after a cadence: the next chord starts a phrase.
-export function innerSuspension(prev, chord, voices = ['a', 't', 'b']) {
-  if (!prev || prev.cadence) return null;
+// Flow's figure: a voice inside the choir (alto, tenor or bass) holds its old
+// note into the new chord and falls a step to its own note a moment later, on
+// its own. The melody is never held back, so the chord still answers the
+// press at once; a lead-in figure would need the next chord before it is
+// played. None after a cadence: the next chord starts a phrase.
+//
+// The voices of `voices` that can (each falls a step into the new chord),
+// dissonant holds first (the held note not in the new chord), then alto,
+// tenor, bass.
+function suspendable(prev, chord, voices) {
+  if (!prev || prev.cadence) return [];
   const pcs = new Set([chord.s, chord.a, chord.t, chord.b].map(mod12));
-  const sus = voices.filter(v => v !== 's' && (prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2))
+  return voices.filter(v => v !== 's' && (prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2))
     .sort((x, y) => Number(pcs.has(mod12(prev[x]))) - Number(pcs.has(mod12(prev[y]))));
-  return sus.length ? { type: 'suspension', voice: sus[0], pitch: prev[sus[0]] } : null;
+}
+const held = (prev, v) => ({ type: 'suspension', voice: v, pitch: prev[v] });
+
+// One suspension: the best voice of `voices` that can, or null.
+export function innerSuspension(prev, chord, voices = ['a', 't', 'b']) {
+  const [v] = suspendable(prev, chord, voices);
+  return v ? held(prev, v) : null;
+}
+
+// Every voice of `voices` that can suspend, together, as long as the
+// engine's ornament checker finds nothing the holds add (voices held a fifth
+// or an octave apart would fall into parallels): each voice in turn joins if
+// the checker still agrees, so a clash drops the later voice, not the change.
+// [] if none can.
+export function suspensions(prev, chord, voices = ['a', 't', 'b']) {
+  const order = suspendable(prev, chord, voices);
+  if (order.length <= 1) return order.map(v => held(prev, v));
+  const { figure, figures, ...bare } = chord;
+  const check = figs => checkFigures([prev, { ...bare, figures: figs }], chord.tonicPc, chord.mode, []).V;
+  const plain = check([]);
+  let chosen = [];
+  for (const v of order) {
+    const next = [...chosen, held(prev, v)];
+    const left = [...plain];
+    if (check(next).every(m => { const k = left.indexOf(m); if (k < 0) return false; left.splice(k, 1); return true; })) chosen = next;
+  }
+  return chosen;
 }
 
 // A suspension's name as figured bass counts it: the held note over the bass,
@@ -119,14 +147,18 @@ export const describe = f => f.type === 'suspension'
   ? `suspension in the ${VOICE_NAMES[f.voice]}: lift to resolve`
   : `${NAMES[f.type]}: lift and the chord arrives`;
 
+// A chord's figures: flow's `figures` (any number of suspensions) or the
+// pads' single `figure`.
+export const figuresOf = c => c.figures ?? (c.figure ? [c.figure] : []);
+
 // The chords as the checker reads them: two eighths each, figures written in.
 export function surfaceOf(chords) {
   const slots = chords.map(c => Object.fromEntries(VOICES.map(v => [v, [[c[v], 2]]])));
   chords.forEach((c, i) => {
-    const f = c.figure;
-    if (!f) return;
-    if (f.type === 'suspension') slots[i][f.voice] = [[f.pitch, 1], [c[f.voice], 1]];
-    else slots[i - 1][f.voice] = [[chords[i - 1][f.voice], 1], [f.pitch, 1]];
+    for (const f of figuresOf(c)) {
+      if (f.type === 'suspension') slots[i][f.voice] = [[f.pitch, 1], [c[f.voice], 1]];
+      else slots[i - 1][f.voice] = [[chords[i - 1][f.voice], 1], [f.pitch, 1]];
+    }
   });
   const events = Object.fromEntries(VOICES.map(v => [v, slots.flatMap(sl => sl[v])]));
   const skel = Object.fromEntries(VOICES.map(v => [v, chords.map(c => c[v])]));

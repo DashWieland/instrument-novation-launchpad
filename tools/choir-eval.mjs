@@ -14,7 +14,7 @@ import { Harmonizer, functionOf, CADENTIAL, wants } from '../choir/harmonizer.js
 import { pitchOf, playable } from '../choir/layout.js';
 import { destinations, sameKey, distance } from '../choir/keys.js';
 import { tripView, tripPlay } from '../choir/trip.js';
-import { chooseFigure, checkFigures, innerSuspension, suspensionName } from '../choir/figures.js';
+import { chooseFigure, checkFigures, suspensions, suspensionName } from '../choir/figures.js';
 import { composePiece, checkChorale } from '../vendor/choral-counterpoint/engine.js';
 
 export function rng(seed) {
@@ -253,37 +253,45 @@ export function playedWithLadder(seed) {
   return { h, stats };
 }
 
-// Flow: the tension ladder played as above, with a suspension in the alto,
-// tenor or bass wherever one fits (innerSuspension), as the page does with
-// flow on. Single key, for the ornament checker. Counts how often one fits,
-// in which voice, under which name, and what the checker says they added.
-export function playedWithFlow(seed) {
+// Flow: the tension ladder played as above, flow held on every note, with
+// `voices` lit (alto, tenor, bass by default): every lit voice that can hold
+// over the change does (suspensions), as the page does. Single key, for the
+// ornament checker. Counts how often any suspends, how many at once, how
+// often the checker's guard dropped a voice, by voice and by name, and what
+// the checker says the holds added over the whole piece.
+export function playedWithFlow(seed, voices = ['a', 't', 'b']) {
   const { tonicPc, mode, melody } = playedMelody(seed);
   const r = rng(seed * 23 + 5);
   const h = new Harmonizer(tonicPc, mode);
-  const stats = { changes: 0, fitted: 0, dissonant: 0 }, voices = {}, names = {};
+  const stats = { changes: 0, fitted: 0, dissonant: 0, held: 0, dropped: 0 }, together = {}, byVoice = {}, names = {};
   for (const { s } of melody) {
     let chord = h.ladder(s)[Math.floor(r() * 4)];
     const prev = h.chords.at(-1);
     if (prev) {
       stats.changes++;
-      const f = innerSuspension(prev, chord);
-      if (f) {
+      const figs = suspensions(prev, chord, voices);
+      const could = prev.cadence ? 0 : voices.filter(v => prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2).length;
+      stats.dropped += could - figs.length;
+      if (figs.length) {
         stats.fitted++;
-        voices[f.voice] = (voices[f.voice] || 0) + 1;
-        const name = suspensionName(f, chord) || 'unnumbered';
-        names[name] = (names[name] || 0) + 1;
-        if (![chord.s, chord.a, chord.t, chord.b].some(m => (m - f.pitch) % 12 === 0)) stats.dissonant++;
-        chord = { ...chord, figure: f };
+        together[figs.length] = (together[figs.length] || 0) + 1;
+        for (const f of figs) {
+          stats.held++;
+          byVoice[f.voice] = (byVoice[f.voice] || 0) + 1;
+          const name = suspensionName(f, chord) || 'unnumbered';
+          names[name] = (names[name] || 0) + 1;
+          if (![chord.s, chord.a, chord.t, chord.b].some(m => (m - f.pitch) % 12 === 0)) stats.dissonant++;
+        }
+        chord = { ...chord, figures: figs };
       }
     }
     h.commit(chord);
   }
   const decorated = checkFigures(h.chords, tonicPc, mode, h.fermatas).V;
-  const plain = checkFigures(h.chords.map(({ figure, ...c }) => c), tonicPc, mode, h.fermatas).V;
+  const plain = checkFigures(h.chords.map(({ figure, figures, ...c }) => c), tonicPc, mode, h.fermatas).V;
   const left = [...plain], added = [];
   for (const v of decorated) { const k = left.indexOf(v); if (k >= 0) left.splice(k, 1); else added.push(v); }
-  return { h, stats, voices, names, surface: { V: added } };
+  return { h, stats, together, voices: byVoice, names, surface: { V: added } };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -330,7 +338,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const fs = F.reduce((t, f) => { for (const k in f.stats) t[k] = (t[k] || 0) + f.stats[k]; return t; }, {});
   const sum = key => F.reduce((t, f) => { for (const k in f[key]) t[k] = (t[k] || 0) + f[key][k]; return t; }, {});
   const fV = F.flatMap(f => f.surface.V), fBreaks = F.reduce((a, f) => a + f.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
-  console.log(`flow (inner suspensions on the ladder): ${F.length} melodies, ${fs.changes} chord changes · a suspension fitted ${pc(fs.fitted, fs.changes)}, dissonant ${pc(fs.dissonant, fs.fitted)} of those`);
+  console.log(`flow held throughout, alto, tenor and bass lit: ${F.length} melodies, ${fs.changes} chord changes · some voice held over ${pc(fs.fitted, fs.changes)}, ${fs.held} holds, dissonant ${pc(fs.dissonant, fs.held)} · voices at once ${JSON.stringify(sum('together'))} · dropped by the guard ${fs.dropped}`);
   console.log(`  by voice ${JSON.stringify(sum('voices'))} · by name ${JSON.stringify(sum('names'))}`);
   console.log(`  chord rule breaks ${fBreaks} · ornament checker violations the suspensions added ${fV.length}${fV.length ? ' ' + JSON.stringify(fV.slice(0, 8)) : ''}`);
   const J = Array.from({ length: Math.min(N, 1000) }, (_, i) => journey(i + 1));
