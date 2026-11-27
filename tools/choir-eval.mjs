@@ -14,7 +14,7 @@ import { Harmonizer, functionOf, CADENTIAL, wants } from '../choir/harmonizer.js
 import { pitchOf, playable } from '../choir/layout.js';
 import { destinations, sameKey, distance } from '../choir/keys.js';
 import { tripView, tripPlay } from '../choir/trip.js';
-import { chooseFigure, checkFigures } from '../choir/figures.js';
+import { chooseFigure, checkFigures, innerSuspension, suspensionName } from '../choir/figures.js';
 import { composePiece, checkChorale } from '../vendor/choral-counterpoint/engine.js';
 
 export function rng(seed) {
@@ -253,6 +253,39 @@ export function playedWithLadder(seed) {
   return { h, stats };
 }
 
+// Flow: the tension ladder played as above, with a suspension in the alto,
+// tenor or bass wherever one fits (innerSuspension), as the page does with
+// flow on. Single key, for the ornament checker. Counts how often one fits,
+// in which voice, under which name, and what the checker says they added.
+export function playedWithFlow(seed) {
+  const { tonicPc, mode, melody } = playedMelody(seed);
+  const r = rng(seed * 23 + 5);
+  const h = new Harmonizer(tonicPc, mode);
+  const stats = { changes: 0, fitted: 0, dissonant: 0 }, voices = {}, names = {};
+  for (const { s } of melody) {
+    let chord = h.ladder(s)[Math.floor(r() * 4)];
+    const prev = h.chords.at(-1);
+    if (prev) {
+      stats.changes++;
+      const f = innerSuspension(prev, chord);
+      if (f) {
+        stats.fitted++;
+        voices[f.voice] = (voices[f.voice] || 0) + 1;
+        const name = suspensionName(f, chord) || 'unnumbered';
+        names[name] = (names[name] || 0) + 1;
+        if (![chord.s, chord.a, chord.t, chord.b].some(m => (m - f.pitch) % 12 === 0)) stats.dissonant++;
+        chord = { ...chord, figure: f };
+      }
+    }
+    h.commit(chord);
+  }
+  const decorated = checkFigures(h.chords, tonicPc, mode, h.fermatas).V;
+  const plain = checkFigures(h.chords.map(({ figure, ...c }) => c), tonicPc, mode, h.fermatas).V;
+  const left = [...plain], added = [];
+  for (const v of decorated) { const k = left.indexOf(v); if (k >= 0) left.splice(k, 1); else added.push(v); }
+  return { h, stats, voices, names, surface: { V: added } };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const N = Number(process.argv[2] ?? 300);
   summarize('played (random walks)', Array.from({ length: N }, (_, i) => run(playedMelody(i + 1))));
@@ -293,6 +326,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const lBreaks = L.reduce((a, l) => a + l.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
   console.log(`tension ladder, a random rung every note: ${L.length} melodies, ${ls.notes} chords · ${lBreaks} chord rule breaks`);
   console.log(`  distinct chords per key ${(ls.distinct / ls.notes).toFixed(2)} of 4 · spans settled to tense ${pc(ls.span, ls.notes)} · when the last chord wants somewhere (${ls.wanted}), a key offers it ${pc(ls.offered, ls.wanted)}`);
+  const F = Array.from({ length: Math.min(N, 1000) }, (_, i) => playedWithFlow(i + 1));
+  const fs = F.reduce((t, f) => { for (const k in f.stats) t[k] = (t[k] || 0) + f.stats[k]; return t; }, {});
+  const sum = key => F.reduce((t, f) => { for (const k in f[key]) t[k] = (t[k] || 0) + f[key][k]; return t; }, {});
+  const fV = F.flatMap(f => f.surface.V), fBreaks = F.reduce((a, f) => a + f.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
+  console.log(`flow (inner suspensions on the ladder): ${F.length} melodies, ${fs.changes} chord changes · a suspension fitted ${pc(fs.fitted, fs.changes)}, dissonant ${pc(fs.dissonant, fs.fitted)} of those`);
+  console.log(`  by voice ${JSON.stringify(sum('voices'))} · by name ${JSON.stringify(sum('names'))}`);
+  console.log(`  chord rule breaks ${fBreaks} · ornament checker violations the suspensions added ${fV.length}${fV.length ? ' ' + JSON.stringify(fV.slice(0, 8)) : ''}`);
   const J = Array.from({ length: Math.min(N, 1000) }, (_, i) => journey(i + 1));
   const trips = J.flatMap(j => j.trips);
   const breaks = J.reduce((a, j) => a + j.h.check().V.filter(v => !v.startsWith('s:')).length, 0);

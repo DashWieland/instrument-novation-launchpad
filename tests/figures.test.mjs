@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Harmonizer, functionOf } from '../choir/harmonizer.js';
-import { chooseFigure, surfaceOf } from '../choir/figures.js';
-import { playedWithPads } from '../tools/choir-eval.mjs';
+import { chooseFigure, surfaceOf, innerSuspension, suspensionName } from '../choir/figures.js';
+import { playedWithPads, playedWithFlow } from '../tools/choir-eval.mjs';
 
 const chord = (s, a, t, b, extra = {}) => ({ s, a, t, b, tonicPc: 0, mode: 'major', cadence: false, ...extra });
 
@@ -53,4 +53,37 @@ test('all four pads at random: no chord rule broken, and the figures add nothing
     figures += p.used.figure; tries += p.used.figure + p.used.none;
   }
   assert.ok(figures / tries > 0.85, `a figure fitted ${figures}/${tries}`);
+});
+
+test('flow: a suspension inside the choir, never the melody, dissonant first, only in voices that sing', () => {
+  const prev = chord(72, 67, 64, 48);                                   // C major, G4 alto, E4 tenor
+  // alto G4 → F4 and tenor E4 → D4 over G7: the held E clashes, the held G doesn't
+  const g7 = chord(71, 65, 62, 43);
+  assert.deepEqual(innerSuspension(prev, g7), { type: 'suspension', voice: 't', pitch: 64 });
+  assert.deepEqual(innerSuspension(prev, g7, ['a', 'b']), { type: 'suspension', voice: 'a', pitch: 67 });
+  assert.equal(innerSuspension(prev, g7, ['b']), null);                // the bass leapt
+  assert.equal(innerSuspension(prev, chord(70, 67, 64, 48)), null);     // only the soprano fell
+  assert.equal(innerSuspension({ ...prev, cadence: true }, g7), null);  // a new phrase owes nothing
+  assert.equal(innerSuspension(null, g7), null);
+});
+
+test('flow: suspensions named as figured bass counts them', () => {
+  const name = (pitch, voice, c) => suspensionName({ type: 'suspension', voice, pitch }, c);
+  assert.equal(name(72, 'a', chord(76, 71, 67, 55)), '4–3');            // C over G, falling to B
+  assert.equal(name(69, 'a', chord(76, 67, 64, 48)), '6–5');            // A over C, falling to G
+  assert.equal(name(62, 't', chord(72, 67, 60, 48)), '9–8');            // D over C, falling to C
+  assert.equal(name(71, 'a', chord(76, 69, 64, 60)), '7–6');          // B over C, falling to A
+  assert.equal(name(50, 'b', chord(72, 67, 64, 48)), '2–3');            // D under E, falling to C
+});
+
+test('flow on the tension ladder: about half the changes suspend, none breaks a rule', () => {
+  let changes = 0, fitted = 0;
+  for (let i = 1; i <= 200; i++) {
+    const p = playedWithFlow(i);
+    assert.deepEqual(p.h.check().V.filter(v => !v.startsWith('s:')), [], `melody ${i}: chords`);
+    assert.deepEqual(p.surface.V, [], `melody ${i}: suspensions`);
+    assert.ok(!p.h.chords.some(c => c.figure?.voice === 's'), `melody ${i}: the melody is never held`);
+    changes += p.stats.changes; fitted += p.stats.fitted;
+  }
+  assert.ok(fitted / changes > 0.4, `a suspension fitted ${fitted}/${changes}`);
 });

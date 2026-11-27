@@ -23,7 +23,7 @@ fi
 rm -rf "$DEST"
 mkdir -p "$DEST/choir" "$DEST/kit" "$DEST/vendor/choral-counterpoint"
 cp "$HERE"/choir/mount.js "$HERE"/choir/harmonizer.js "$HERE"/choir/layout.js "$HERE"/choir/keys.js \
-   "$HERE"/choir/trip.js "$HERE"/choir/output.js "$HERE"/choir/choir.css "$DEST/choir/"
+   "$HERE"/choir/trip.js "$HERE"/choir/output.js "$HERE"/choir/figures.js "$HERE"/choir/choir.css "$DEST/choir/"
 cp "$HERE"/kit/grid.js "$HERE"/kit/launchpad.js "$HERE"/kit/renderer.js "$HERE"/kit/twin.js "$DEST/kit/"
 cp "$HERE"/vendor/choral-counterpoint/engine.js "$HERE"/vendor/choral-counterpoint/tables.js \
    "$HERE"/vendor/choral-counterpoint/log1p.js "$HERE"/vendor/choral-counterpoint/audio.js \

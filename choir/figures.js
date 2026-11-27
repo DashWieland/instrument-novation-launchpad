@@ -15,6 +15,10 @@
 //                turns to the note above first; the chord arrives on lift
 //   bass passing (over the old chord) the bass fills a third
 //
+// Those were tried on pads of their own (press, then lift) and read as a
+// bounce; what the page uses now is flow, below: alto, tenor and bass
+// suspensions only, resolving on their own (innerSuspension).
+//
 // In the checker's terms each chord is two eighths (on the beat, off the
 // beat): a suspension takes the new chord's on-beat, a lead-in figure the old
 // chord's off-beat. surfaceOf() writes that out so the figures can be checked.
@@ -57,7 +61,6 @@ export function chooseFigure(prev, chord) {
   const key = { tonicPc: chord.tonicPc, mode: chord.mode };
   const busy = prev.figure?.type === 'suspension' ? prev.figure.voice : null;
   const ds = chord.s - prev.s;
-  const pcs = new Set([chord.s, chord.a, chord.t, chord.b].map(mod12));
 
   // the melody first: these are the figures you hear
   if (!prev.cadence && (ds === -1 || ds === -2))
@@ -74,16 +77,42 @@ export function chooseFigure(prev, chord) {
     }
   }
   // then inside the choir: a suspension, dissonant if possible, then the bass
-  if (!prev.cadence) {
-    const sus = ['a', 't', 'b'].filter(v => prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2)
-      .sort((x, y) => Number(pcs.has(mod12(prev[x]))) - Number(pcs.has(mod12(prev[y]))));
-    if (sus.length) return { type: 'suspension', voice: sus[0], pitch: prev[sus[0]] };
-  }
+  const sus = innerSuspension(prev, chord);
+  if (sus) return sus;
   if (busy !== 'b' && (Math.abs(chord.b - prev.b) === 3 || Math.abs(chord.b - prev.b) === 4)) {
     const m = between(prev.b, chord.b, key)[0];
     if (m !== undefined) return { type: 'bass passing', voice: 'b', pitch: m };
   }
   return null;
+}
+
+// Flow's figure: a voice inside the choir (alto, tenor or bass, of those
+// singing) holds its old note into the new chord and falls a step to its own
+// note a moment later, on its own. The melody is never held back, so the
+// chord still answers the press at once; a lead-in figure would need the
+// next chord before it is played. A dissonant suspension (the held note not
+// in the new chord) is preferred, then the alto's before the tenor's before
+// the bass's. None after a cadence: the next chord starts a phrase.
+export function innerSuspension(prev, chord, voices = ['a', 't', 'b']) {
+  if (!prev || prev.cadence) return null;
+  const pcs = new Set([chord.s, chord.a, chord.t, chord.b].map(mod12));
+  const sus = voices.filter(v => v !== 's' && (prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2))
+    .sort((x, y) => Number(pcs.has(mod12(prev[x]))) - Number(pcs.has(mod12(prev[y]))));
+  return sus.length ? { type: 'suspension', voice: sus[0], pitch: prev[sus[0]] } : null;
+}
+
+// A suspension's name as figured bass counts it: the held note over the bass,
+// then the note it falls to (9–8, 7–6, 6–5, 4–3, 3–2 …). A held bass is
+// named by the voice it clashes with, a step above it: 2–3. '' if the bass
+// holds under nothing a step away.
+const DEGREE = { 0: '8', 1: '9', 2: '9', 3: '3', 4: '3', 5: '4', 7: '5', 8: '6', 9: '6', 10: '7', 11: '7' };
+export function suspensionName(f, chord) {
+  if (f.voice === 'b')
+    return ['s', 'a', 't'].some(v => [1, 2].includes(mod12(chord[v] - f.pitch))) ? '2–3' : '';
+  const held = mod12(f.pitch - chord.b), to = mod12(chord[f.voice] - chord.b);
+  const h = held === 6 ? (to === 5 ? '5' : '4') : DEGREE[held];
+  const t = to === 1 || to === 2 ? '2' : to === 6 ? (held === 7 ? '4' : '5') : DEGREE[to];
+  return `${h}–${t}`;
 }
 
 export const describe = f => f.type === 'suspension'

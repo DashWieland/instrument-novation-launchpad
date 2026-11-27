@@ -17,7 +17,14 @@
 // in the colour of what it does: home, away or tension. Where the last chord
 // wants to go (wants()), those pads pulse. The right column: eight keys to
 // take the phrase to (keys.js, trip.js). The top row: the home key down or up
-// a fifth, major/minor, new piece, latch, alto, tenor, bass.
+// a fifth, major/minor, flow, latch, alto, tenor, bass.
+//
+// Flow (off until pressed): where a voice inside the choir can hold its note
+// over the change of chord and fall a step into the new one, it does, a
+// suspension (figures.js innerSuspension). The melody and the rest of the
+// chord answer the press at once; the held voice falls on its own, half the
+// time since your last note later (between 0.2 and 0.6 s), so it moves at
+// your pace without a clock.
 
 import { Grid } from '../kit/grid.js';
 import { C } from '../kit/launchpad.js';
@@ -26,10 +33,11 @@ import { Harmonizer, functionOf, DOMINANT, wants } from './harmonizer.js';
 import { SOLFEGE, keyAt, pitchOf, playable, noteName, pcName, syllable, lowerDo, MINOR } from './layout.js';
 import { destinations, distance, closeness, sameKey, keyName, keyLongName } from './keys.js';
 import { phase, tripView } from './trip.js';
+import { innerSuspension, suspensionName } from './figures.js';
 import { Outputs } from './output.js';
 
-const TOP = ['key ♭', 'key ♯', 'mode', 'new', 'latch', 'alto', 'tenor', 'bass'];
-const TOP_LABEL = ['♭', '♯', 'mode', 'new', 'latch', 'alto', 'tenor', 'bass'];
+const TOP = ['key ♭', 'key ♯', 'mode', 'flow', 'latch', 'alto', 'tenor', 'bass'];
+const TOP_LABEL = ['♭', '♯', 'mode', 'flow', 'latch', 'alto', 'tenor', 'bass'];
 const VOICES = ['s', 'a', 't', 'b'];
 const VOICE_NAMES = { s: 'soprano', a: 'alto', t: 'tenor', b: 'bass' };
 const COLOUR = { home: C.GREEN, away: C.RED, tension: C.AMBER };
@@ -56,6 +64,7 @@ const HTML = recording => `
   <div class="choir-bar">
     <button type="button" class="choir-btn choir-connect" data-part="connect">connect a Launchpad</button>
     <button type="button" class="choir-btn choir-hush" data-part="hush">hush</button>
+    <button type="button" class="choir-btn" data-part="new">new piece</button>
     <p class="choir-status" data-part="status" role="status">Press any lit pad.</p>
   </div>
   <div class="choir-stage">
@@ -84,7 +93,8 @@ const HTML = recording => `
       <p>Columns run do to do. Bottom half low, top half high.</p>
       <p>Each key's four pads are four chords for the same note, settled at the bottom, tense at the top.</p>
       <p>The right column changes key. Green is close, red is far. Pick one, play amber, then green.</p>
-      <p>Top row: key down or up a fifth, major/minor, new piece, latch, alto, tenor, bass.</p>
+      <p>Top row: key down or up a fifth, major/minor, flow, latch, alto, tenor, bass.</p>
+      <p>Flow lets a voice hold its note over the change, then fall into the new chord.</p>
     </div>
   </details>
   ${recording ? `
@@ -119,11 +129,14 @@ export function mountChoir(container, { recording = false } = {}) {
     soundingRung: 0,              // and which of its four pads
     sounding: false,
     latch: true,                  // the chord rings until the next note: no need to keep time
+    flow: false,                  // suspensions in the alto, tenor and bass
+    lastPress: null,              // when the last melody note was pressed (ms), for flow's pace
     on: { a: true, t: true, b: true },
     preview: new Map(),           // 'col:octave' → { m, rungs, lit, hint } for every playable key
   };
   let ctx = null, organ = null, outputs = null, gone = false;
   const pipes = new Map();        // voice → { midi, handle }
+  let falling = null;             // the timer that lets a suspended voice fall
   const here = () => ({ tonicPc: harm.tonicPc, mode: harm.mode });
   const dests = () => destinations(state.home);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -157,15 +170,28 @@ export function mountChoir(container, { recording = false } = {}) {
     if (midi !== null) pipes.set(v, { midi, handle: organ.noteOn(v, midi) });
   }
 
-  // The soprano speaks again on every press; muted voices stay silent.
-  function sing(chord) {
+  // The soprano speaks again on every press; muted voices stay silent. With
+  // `hold` (a suspension), that voice keeps its old note and falls to its own
+  // `after` ms later.
+  function sing(chord, { hold = null, after = 0 } = {}) {
+    clearTimeout(falling);
+    falling = null;
     state.sounding = true;
     if (!organ) return;
     organ.wind(1);
-    for (const v of VOICES) voiceTo(v, v === 's' || state.on[v] ? chord[v] : null, { again: v === 's' });
+    for (const v of VOICES) {
+      const m = v === 's' || state.on[v] ? chord[v] : null;
+      voiceTo(v, hold?.voice === v && m !== null ? hold.pitch : m, { again: v === 's' });
+    }
+    if (hold) falling = setTimeout(() => {
+      falling = null;
+      if (state.sounding && state.on[hold.voice]) voiceTo(hold.voice, chord[hold.voice]);
+    }, after);
   }
 
   function silence() {
+    clearTimeout(falling);
+    falling = null;
     if (organ) {
       for (const { handle } of pipes.values()) organ.noteOff(handle);
       organ.wind(0);
@@ -207,11 +233,15 @@ export function mountChoir(container, { recording = false } = {}) {
   }
 
   function play(p, r) {
-    const chord = p.rungs[r];
+    let chord = p.rungs[r];
     const arriving = state.trip && phase(harm, state.trip.to) === 'arrive';
+    const now = performance.now(), gap = state.lastPress === null ? 700 : now - state.lastPress;
+    state.lastPress = now;
+    const hold = state.flow ? innerSuspension(harm.chords.at(-1), chord, ['a', 't', 'b'].filter(v => state.on[v])) : null;
+    if (hold) chord = { ...chord, figure: hold };
     state.chord = harm.commit(chord);
     if (arriving && chord.cadence) state.trip = null;
-    sing(chord);
+    sing(chord, { hold, after: Math.min(600, Math.max(200, gap / 2)) });
   }
 
   // -------------------------------------------------------------- input --
@@ -256,6 +286,7 @@ export function mountChoir(container, { recording = false } = {}) {
       case 'key ♯': setHome(mod12(state.home.tonicPc + 7), state.home.mode); break;
       case 'mode': setHome(state.home.tonicPc, state.home.mode === 'major' ? 'minor' : 'major'); break;
       case 'new': setHome(state.home.tonicPc, state.home.mode); break;
+      case 'flow': state.flow = !state.flow; break;
       case 'latch': state.latch = !state.latch; if (!state.latch && !state.held.size) silence(); break;
       case 'cadence': go(here()); break;
       case 'hush': silence(); break;
@@ -275,6 +306,7 @@ export function mountChoir(container, { recording = false } = {}) {
     harm.setKey(tonicPc, mode);
     state.chord = null;
     state.trip = null;
+    state.lastPress = null;
     state.held.clear();
     label();
   }
@@ -282,7 +314,7 @@ export function mountChoir(container, { recording = false } = {}) {
   const onKey = e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest?.('input, select, textarea, [contenteditable]')) return;
-    const name = { KeyN: 'new', KeyL: 'latch', KeyC: 'cadence' }[e.code];
+    const name = { KeyN: 'new', KeyF: 'flow', KeyL: 'latch', KeyC: 'cadence' }[e.code];
     if (name) command(name);
   };
   addEventListener('keydown', onKey);
@@ -294,6 +326,7 @@ export function mountChoir(container, { recording = false } = {}) {
     if (status !== 'connected') $('connect').disabled = false;
   };
   $('hush').onclick = () => command('hush');
+  $('new').onclick = () => command('new');
 
   grid.on('status', ({ status }) => {
     $('status').textContent = {
@@ -333,7 +366,7 @@ export function mountChoir(container, { recording = false } = {}) {
     const held = x => grid.held.has(72 + x);
     const top = [
       held(0) ? C.AMBER : C.AMBER_DIM, held(1) ? C.AMBER : C.AMBER_DIM,
-      state.home.mode === 'major' ? C.AMBER : C.RED, held(3) ? C.RED : C.RED_DIM,
+      state.home.mode === 'major' ? C.AMBER : C.RED, state.flow ? C.GREEN : C.RED_DIM,
       state.latch ? C.GREEN : C.RED_DIM, ...['a', 't', 'b'].map(v => state.on[v] ? C.GREEN : C.RED_DIM),
     ];
     top.forEach((c, x) => { f.top(x, c); tf.top(x, c); });
@@ -391,7 +424,8 @@ export function mountChoir(container, { recording = false } = {}) {
     $('key').textContent = keyLongName(cur) + (sameKey(cur, state.home) ? '' : ` · home ${keyLongName(state.home)}`);
     const c = state.chord, fn = c ? functionOf(c.name) : null;
     $('chord').textContent = c ? `${c.name.replace('o', '°')}${c.cadence ? ' 𝄐' : ''}` : '—';
-    $('fn').textContent = fn ?? '';
+    const fig = c?.figure;
+    $('fn').textContent = (fn ?? '') + (fig ? ` · ${[suspensionName(fig, c), 'suspension'].filter(Boolean).join(' ')} in the ${VOICE_NAMES[fig.voice]}` : '');
     $('fn').dataset.fn = fn ?? '';
     $('hint').textContent = hintText(c);
     for (const v of VOICES) $(`v-${v}`).textContent = c
