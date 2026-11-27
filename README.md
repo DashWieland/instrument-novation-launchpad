@@ -36,7 +36,7 @@ The tests use Node's built-in runner and cover the protocol bytes, the renderer 
 - **The twin's colours are tokens too.** The Launchpad's codes map to what they mean: home is verdigris, away Pompeian red, tension ochre. The Launchpad itself keeps red, green and amber.
 - **Cleanup.** `dispose()` silences the organ, closes its AudioContext, darkens and releases the Launchpad, and removes its timers, listeners and DOM.
 - **The standalone page.** `choir/index.html` previews it as it will look on the site, using a copy of the site's tokens (`choir/site-tokens.css`, from dash_website `c38a312`; not copied to the site) and a "turn the coin" toggle. Only this page has the "record into a DAW" output menus (`recording: true`); the site blocks the microphone, which Chrome needs before it will name output devices.
-- **Sound starts with your first note on screen.** That's your own gesture, not autoplay. **connect a Launchpad** asks for MIDI, and **hush** silences a latched chord.
+- **Sound starts with your first note on screen.** That's your own gesture, not autoplay. **connect a Launchpad** asks for MIDI, **hush** silences a latched chord, and **new piece** starts over at home.
 - **Reduced motion.** With `prefers-reduced-motion` set, the screen shows still marks where the lights would pulse or blink. The Launchpad still blinks.
 - **Pads on a phone.** At 390px the pads are about 27px across, under the 44px touch guideline. Sixty-four pads don't fit larger on a phone.
 
@@ -86,8 +86,8 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 |---|---|
 | Grid keys | play the soprano; each key's four pads are its tension ladder, settled at the bottom to tense at the top |
 | Right column | **destinations:** press a key to take the phrase there (amber keys, then green); your own key is a cadence |
-| Top row | the piece's home key down a fifth · up a fifth · major/minor · new piece (back home) · latch · alto · tenor · bass on/off |
-| N / L / C | new piece / latch / cadence in the key you're in |
+| Top row | the piece's home key down a fifth · up a fifth · major/minor · flow · latch · alto · tenor · bass on/off |
+| N / F / L / C | new piece / flow / latch / cadence in the key you're in |
 
 **Recording into a DAW** (`choir/output.js`). The Output card has two menus:
 - **Hear it on:** your headphones or speakers.
@@ -95,7 +95,9 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 
 Record that device's input in your DAW; the rest of the Mac keeps its own output. How it's wired: the organ gets a stand-in audio context whose `destination` is a bus, which feeds both `AudioContext.setSinkId` and an audio element's `setSinkId`. Needs Chrome 110 or later. Chrome names output devices only after the page has had microphone permission once; the page asks, then closes the microphone at once. The page has step-by-step Ableton instructions.
 
-**Latch** is on by default: each chord rings until your next note, so you don't have to keep time. Turn it off to sound chords only while held. The side panel names each chord and its function, shows the four voices and the history (colored by function), and runs the engine's checker live.
+**Latch** is on by default: each chord rings until your next note, so you don't have to keep time. Turn it off to sound chords only while held.
+
+**Flow** is off by default. With it on, where a voice inside the choir (alto, tenor or bass, of those singing) can hold its note over the change of chord and fall a step into the new one, it does: a suspension (`figures.js` `innerSuspension`). The melody and the rest of the chord still answer the press at once; only the held voice is late, falling half the time since your last note later (0.2–0.6 s), so it moves at your pace with no clock. Play faster than that and the fall is swallowed by the next chord. The side panel names it as figured bass does (4–3, 7–6, 9–8, 6–5, 2–3 …). Lead-in figures (anticipations, passing and neighbour notes) would need the next chord before it is played, so flow doesn't use them. The side panel names each chord and its function, shows the four voices and the history (colored by function), and runs the engine's checker live.
 
 **Measured** with `node tools/choir-eval.mjs 2000`, which feeds melodies in note by note, as a player would:
 
@@ -122,6 +124,8 @@ Record that device's input in your DAW; the rest of the Mac keeps its own output
 The same check on the old keyboard (low do from G3) closed on I 38–59% of the time below G4. The approach colour matters: approached from a true dominant, a cadence on do closed on I 70% of the time; approached from red, 10%. That was measured on the old rules; it's why the grid suggests amber before home.
 
 **The tension ladder.** Same tool, 500 melodies, a random rung on every note (17,714 chords): **0 rule breaks**. On average 3.9 of a key's four pads are different chords. 55% of notes span settled to tense; the rest are notes no tonic chord contains (re, fa, ti). In 11,984 cases the last chord wanted somewhere, and some key on the grid offered it in all of them.
+
+**Flow.** Same tool, 1,000 melodies on the tension ladder with a suspension wherever one fits (34,437 chord changes): one fits **51%** of the time, 98% of those a true dissonance (the held note isn't in the new chord), by voice alto 7,712 · tenor 5,225 · bass 4,697. **0 chord rule breaks, 0 ornament-checker violations added.**
 
 **All four pads (the earlier version, figures and a second chord).** Same tool, 1,000 melodies with a random one of the four pads on every note (35,437 chords):
 
@@ -244,7 +248,7 @@ Done on 2026-10-10:
 
 - Four pads per key, played by Dash and others. The four jobs were confusing: the figure pad "bounced the sound", and the unlit pads weren't transparent. They also asked for crescendo and decrescendo; that's on hold. Their idea: choose to build or resolve tension, with clues about where to go. That's now the tension ladder.
 
-**Not yet verified:** the tension ladder, played on the Launchpad.
+**Not yet verified:** the tension ladder, played on the Launchpad. Flow by ear: whether a suspension on half the changes is too many.
 
 ## License
 
