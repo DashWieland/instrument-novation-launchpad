@@ -36,7 +36,7 @@ The tests use Node's built-in runner and cover the protocol bytes, the renderer 
 - **The twin's colours are tokens too.** The Launchpad's codes map to what they mean: home is verdigris, away Pompeian red, tension ochre. The Launchpad itself keeps red, green and amber.
 - **Cleanup.** `dispose()` silences the organ, closes its AudioContext, darkens and releases the Launchpad, and removes its timers, listeners and DOM.
 - **The standalone page.** `choir/index.html` previews it as it will look on the site, using a copy of the site's tokens (`choir/site-tokens.css`, from dash_website `c38a312`; not copied to the site) and a "turn the coin" toggle. Only this page has the "record into a DAW" output menus (`recording: true`); the site blocks the microphone, which Chrome needs before it will name output devices.
-- **Sound starts with your first note on screen.** That's your own gesture, not autoplay. **connect a Launchpad** asks for MIDI, **hush** silences a latched chord, and **new piece** starts over at home.
+- **Sound starts with your first note on screen.** That's your own gesture, not autoplay. **connect a Launchpad** asks for MIDI, and **new piece** starts over at home.
 - **Reduced motion.** With `prefers-reduced-motion` set, the screen shows still marks where the lights would pulse or blink. The Launchpad still blinks.
 - **Pads on a phone.** At 390px the pads are about 27px across, under the 44px touch guideline. Sixty-four pads don't fit larger on a phone.
 
@@ -57,12 +57,12 @@ You play the melody on the grid, one note at a time, in any rhythm. Each note ge
   - most tense: V7, vii°7, secondary dominants.
 
   To resolve, press lower; to build, press higher. Each rung is the best chord of its kind under the same hard rules. If a kind can't fit under a note, the next best chord fills in.
-- **Clues: where the last chord wants to go** (`wants()`). Those pads pulse, and a line under the chord says why:
+- **Clues: where the last chord wants to go** (`wants()`). Those pads pulse:
   - after a dominant, its tonic;
   - after a secondary dominant (V/ii), its target (ii);
   - after an away chord, a dominant.
 
-  An earlier version gave each key's top two pads a figure (press, then lift to resolve) and a rolled chord. In play that read as a "bounce", and the unlit pads didn't say what they did. `choir/figures.js` kept them, and flow (below) now uses its suspensions.
+  An earlier version gave each key's top two pads a figure (press, then lift to resolve) and a rolled chord. In play that read as a "bounce", and the unlit pads didn't say what they did. Only their suspensions survive, in flow (below); the rest is in this repo's history (660d6ad).
 - **Range.** The lower do is the tonic between C4 and B4. Below C4 the choir was squeezed: phrases ending on a do there closed on I only about half the time. Keys above E6 stay dark (at most four, in B♭ and B).
 - **Minor.** The 6th and 7th rise (la, ti) when the melody climbs to them and fall (le, te) when it comes down, as singers do. So the melody never makes le-to-ti's augmented second.
 
@@ -87,7 +87,7 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 | Grid keys | play the soprano; each key's four pads are its tension ladder, settled at the bottom to tense at the top |
 | Right column | **destinations:** press a key to take the phrase there (amber keys, then green); your own key is a cadence |
 | Top row | the piece's home key down a fifth · up a fifth · major/minor · hush · flow (hold) · which voices flow moves: alto · tenor · bass |
-| N / F / L / C | new piece / flow (hold) / latch off and on / cadence in the key you're in |
+| N / F | new piece / flow (hold) |
 
 **Recording into a DAW** (`choir/output.js`). The Output card has two menus:
 - **Hear it on:** your headphones or speakers.
@@ -95,9 +95,13 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 
 Record that device's input in your DAW; the rest of the Mac keeps its own output. How it's wired: the organ gets a stand-in audio context whose `destination` is a bus, which feeds both `AudioContext.setSinkId` and an audio element's `setSinkId`. Needs Chrome 110 or later. Chrome names output devices only after the page has had microphone permission once; the page asks, then closes the microphone at once. The page has step-by-step Ableton instructions.
 
-**Latch** is always on: each chord rings until your next note, so you don't have to keep time; **hush** (top row, or the bar) silences it. It has no pad: the L key turns it off, to sound chords only while held. The side panel names each chord and its function, shows the four voices and the history (colored by function), and runs the engine's checker live.
+Each chord rings until your next note, so you don't have to keep time; **hush** silences it. (Latch, the option to sound chords only while held, is gone.)
 
-**Flow** is held, not switched on: hold its pad (or F) with one hand while the other plays the melody, and each note pressed while it is held is decorated. Every lit voice of the top row's alto, tenor and bass that can hold its note over the change of chord and fall a step into the new one does: a suspension, two or three at once when they can (`figures.js` `suspensions`). A voice joins only if the engine's ornament checker finds nothing its hold adds, so two voices a fifth apart never fall into parallels (in the measurements below the guard never had to drop one). The melody and the rest of the chord still answer the press at once; only the held voices are late, falling together half the time since your last note later (0.2–0.6 s), so they move at your pace with no clock. Play faster than that and the fall is swallowed by the next chord. All four voices always sing (the top row's alto, tenor and bass used to mute them). The side panel names each suspension as figured bass does (4–3, 7–6, 9–8, 6–5, 2–3 …). Lead-in figures (anticipations, passing and neighbour notes) would need the next chord before it is played, so flow doesn't use them.
+**Nothing beside the grid.** An earlier side panel named each chord and its function, the four voices, the chord history and a legend. It was too much to read while playing: the colours say what each chord does, the how-to names the colours, and screen readers hear each chord's name, function and any suspension as it is sung (a hidden live region).
+
+**The last 30 seconds** (`choir/clip.js`). Under the grid, **midi** and **wav** save the last thirty seconds (or less, from the first note). Every pipe the organ opens and closes is logged as it happens. MIDI is a format-1 file, one track per voice on General MIDI's church organ, at 120 bpm (the timing is yours; the tempo is only a grid for the DAW). WAV is the same notes played again on a fresh organ in an `OfflineAudioContext`, room and bellows included, plus four seconds for the last chord to die away, so nothing records while you play.
+
+**Flow** is held, not switched on: hold its pad (or F) with one hand while the other plays the melody, and each note pressed while it is held is decorated. A mouse can't hold one pad and press another, so a mouse click on the screen's flow pad switches it on until the next click. Every lit voice of the top row's alto, tenor and bass that can hold its note over the change of chord and fall a step into the new one does: a suspension, two or three at once when they can (`figures.js` `suspensions`). A voice joins only if the engine's ornament checker finds nothing its hold adds, so two voices a fifth apart never fall into parallels (in the measurements below the guard never had to drop one). The melody and the rest of the chord still answer the press at once; only the held voices are late, falling together half the time since your last note later (0.2–0.6 s), so they move at your pace with no clock. Play faster than that and the fall is swallowed by the next chord. All four voices always sing (the top row's alto, tenor and bass used to mute them). Screen readers hear each suspension named as figured bass does (4–3, 7–6, 9–8, 6–5, 2–3 …). Lead-in figures (anticipations, passing and neighbour notes) would need the next chord before it is played, so flow doesn't use them.
 
 **Measured** with `node tools/choir-eval.mjs 2000`, which feeds melodies in note by note, as a player would:
 
@@ -126,14 +130,6 @@ The same check on the old keyboard (low do from G3) closed on I 38–59% of the 
 **The tension ladder.** Same tool, 500 melodies, a random rung on every note (17,714 chords): **0 rule breaks**. On average 3.9 of a key's four pads are different chords. 55% of notes span settled to tense; the rest are notes no tonic chord contains (re, fa, ti). In 11,984 cases the last chord wanted somewhere, and some key on the grid offered it in all of them.
 
 **Flow.** Same tool, 1,000 melodies on the tension ladder (34,437 chord changes), flow held on every note. With alto, tenor and bass lit, some voice holds over **51%** of changes: one voice 12,606 times, two 4,567, three 461; 98% of holds are true dissonances (the held note isn't in the new chord). One voice lit: alto 23%, tenor 21%, bass 23%. Alto and tenor: 38%. **0 chord rule breaks, 0 ornament-checker violations added, 0 voices dropped by the guard.**
-
-**All four pads (the earlier version, figures and a second chord).** Same tool, 1,000 melodies with a random one of the four pads on every note (35,437 chords):
-
-| | |
-|---|---|
-| Second chord taken | 8,510 times, **0 rule breaks** |
-| Figure pad pressed | 8,747 times. A figure fitted 92% of the time: 2,943 suspensions, 2,187 anticipations, 1,332 neighbours, 1,305 passing notes, 249 bass passing notes. |
-| Ornament-checker violations the figures added | **0**. That's the decorated surface checked against the same chords undecorated; the undecorated ones carry only the melody's own leaps. |
 
 **Journeys between keys.** Same tool: 1,000 pieces, each opening at home and then changing key four times, to a random one of the other seven destinations. The simulated player follows the lights: the nearest lit key within a fourth, or a step toward the new do when none is lit.
 

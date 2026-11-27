@@ -53,7 +53,7 @@ export class Twin {
       const i = Number(key.dataset.index);
       down.set(e.pointerId, i);
       key.classList.add('pressed');
-      this.onInput?.('press', i);
+      this.onInput?.('press', i, e.pointerType);
     });
     const up = e => {
       if (!down.has(e.pointerId)) return;

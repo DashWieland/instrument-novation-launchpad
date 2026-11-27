@@ -36,7 +36,7 @@ export class Grid {
     this.flushTimer = 0;
     if (twin) {
       this.twin = twin instanceof Twin ? twin : new Twin(twin, { labels, colour });
-      this.twin.onInput = (type, index) => this.#input(type, index, 'twin');
+      this.twin.onInput = (type, index, pointer) => this.#input(type, index, 'twin', pointer);
     }
     // window listeners, kept so dispose() can take them off again
     this.onPageHide = () => this.close();
@@ -182,13 +182,13 @@ export class Grid {
     else if (ev.type === 'identity') this.identityWaiters.splice(0).forEach(fn => fn(ev));
   }
 
-  #input(type, index, source) {
+  #input(type, index, source, pointer) {
     const time = performance.now();
     const d = describe(index);
     if (type === 'press') {
       this.held.set(index, { at: time, source });
       if (source === 'hardware') this.twin?.mark(index, true);
-      this.#emit('press', { ...d, source, time });
+      this.#emit('press', { ...d, source, pointer, time });
     } else {
       const h = this.held.get(index);
       this.held.delete(index);

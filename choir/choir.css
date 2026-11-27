@@ -33,8 +33,7 @@
   color: var(--color-accent-1);
   cursor: pointer;
 }
-.choir-connect { background: var(--color-accent-1); color: var(--color-bg); }
-.choir-connect:disabled {
+.choir-btn:disabled {
   background: transparent; color: var(--color-text-secondary);
   border-color: var(--color-border); cursor: default;
 }
@@ -45,18 +44,6 @@
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-leading);
   color: var(--color-text-secondary);
-}
-
-/* ---------------------------------------------------------- the stage --- */
-
-.choir-stage {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-lg);
-  align-items: start;
-}
-@container (max-width: 800px) {
-  .choir-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
 }
 
 /* the board: a ruled frame with an offset slab behind it, drawn not shaded */
@@ -136,75 +123,32 @@
   .choir .twin-label.bottom { font-size: var(--type-tick-size); }
 }
 
-/* -------------------------------------------------------- the readout --- */
+/* ------------------------------------------------- the last 30 seconds --- */
 
-.choir-readout { display: grid; gap: var(--space-xs); min-width: 0; max-width: var(--width-reading); }
-.choir-key, .choir-fn {
-  font-family: var(--type-label-family);
-  font-size: var(--type-label-size);
-  line-height: var(--type-label-leading);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: var(--type-label-case);
-  color: var(--color-text-secondary);
-}
-.choir-chord {
-  font-family: var(--type-index-title-family);
-  font-size: var(--type-index-title-size);
-  line-height: var(--type-index-title-leading);
-  letter-spacing: var(--type-index-title-tracking);
-}
-.choir-hint, .choir-trip {
+.choir-keep {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--space-xs) var(--space-sm);
   font-family: var(--type-caption-family);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-leading);
-  min-height: calc(var(--type-caption-size) * var(--type-caption-leading));
-}
-.choir-hint { font-style: italic; color: var(--color-text-secondary); }
-.choir-trip { color: var(--color-signal); }
-
-.choir [data-fn="home"] { color: var(--color-accent-3); }
-.choir [data-fn="away"] { color: var(--color-accent-1); }
-.choir [data-fn="tension"] { color: var(--color-signal); }
-
-.choir-voices {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-xs); margin-top: var(--space-sm);
-}
-.choir-voices dt {
-  font-family: var(--type-label-family);
-  font-size: var(--type-label-size);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: var(--type-label-case);
   color: var(--color-text-secondary);
 }
-.choir-voices dd, .choir-history {
-  font-family: var(--type-data-family);
-  font-size: var(--type-data-size);
-  line-height: var(--type-data-leading);
-}
-.choir-history { color: var(--color-text-secondary); overflow-wrap: anywhere; min-height: calc(var(--type-data-size) * var(--type-data-leading)); }
-.choir-mod { color: var(--color-text-secondary); }
 
-.choir-legend {
-  list-style: none;
-  display: grid; gap: var(--space-xs);
-  margin-top: var(--space-sm);
-  font-family: var(--type-note-family);
-  font-size: var(--type-note-size);
-  line-height: var(--type-note-leading);
-  color: var(--color-text-secondary);
+/* the chord just sung, for screen readers only */
+.choir-sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }
-.choir-legend li { display: flex; gap: var(--space-xs); align-items: baseline; }
-.choir-legend i {
-  flex: none; width: 0.8em; height: 0.8em;
+
+/* the colours named in the how-to, as the pads show them */
+.choir-swatch {
+  display: inline-block; width: 0.8em; height: 0.8em;
   border: 1px solid var(--color-border); border-radius: 2px;
   transform: translateY(0.08em);
 }
-.choir-legend i[data-fn="home"] { background: var(--color-accent-3); }
-.choir-legend i[data-fn="away"] { background: var(--color-accent-1); }
-.choir-legend i[data-fn="tension"] { background: var(--color-signal); }
-.choir-legend i[data-fn="pulse"] { background: var(--color-surface-sunken); outline: 2px solid var(--color-text-primary); outline-offset: -4px; }
-.choir-legend b { font-family: var(--font-body-sc); font-weight: normal; color: var(--color-text-primary); }
+.choir-swatch[data-fn="home"] { background: var(--color-accent-3); }
+.choir-swatch[data-fn="away"] { background: var(--color-accent-1); }
+.choir-swatch[data-fn="tension"] { background: var(--color-signal); }
 
 /* ----------------------------------------------------- how to play --- */
 
