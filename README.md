@@ -86,8 +86,8 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 |---|---|
 | Grid keys | play the soprano; each key's four pads are its tension ladder, settled at the bottom to tense at the top |
 | Right column | **destinations:** press a key to take the phrase there (amber keys, then green); your own key is a cadence |
-| Top row | the piece's home key down a fifth · up a fifth · major/minor · flow (hold) · latch · which voices flow moves: alto · tenor · bass |
-| N / F / L / C | new piece / flow (hold) / latch / cadence in the key you're in |
+| Top row | the piece's home key down a fifth · up a fifth · major/minor · hush · flow (hold) · which voices flow moves: alto · tenor · bass |
+| N / F / L / C | new piece / flow (hold) / latch off and on / cadence in the key you're in |
 
 **Recording into a DAW** (`choir/output.js`). The Output card has two menus:
 - **Hear it on:** your headphones or speakers.
@@ -95,7 +95,7 @@ A phrase is a short trip: settle on green, step out to red, lean on amber, then 
 
 Record that device's input in your DAW; the rest of the Mac keeps its own output. How it's wired: the organ gets a stand-in audio context whose `destination` is a bus, which feeds both `AudioContext.setSinkId` and an audio element's `setSinkId`. Needs Chrome 110 or later. Chrome names output devices only after the page has had microphone permission once; the page asks, then closes the microphone at once. The page has step-by-step Ableton instructions.
 
-**Latch** is on by default: each chord rings until your next note, so you don't have to keep time. Turn it off to sound chords only while held. The side panel names each chord and its function, shows the four voices and the history (colored by function), and runs the engine's checker live.
+**Latch** is always on: each chord rings until your next note, so you don't have to keep time; **hush** (top row, or the bar) silences it. It has no pad: the L key turns it off, to sound chords only while held. The side panel names each chord and its function, shows the four voices and the history (colored by function), and runs the engine's checker live.
 
 **Flow** is held, not switched on: hold its pad (or F) with one hand while the other plays the melody, and each note pressed while it is held is decorated. Every lit voice of the top row's alto, tenor and bass that can hold its note over the change of chord and fall a step into the new one does: a suspension, two or three at once when they can (`figures.js` `suspensions`). A voice joins only if the engine's ornament checker finds nothing its hold adds, so two voices a fifth apart never fall into parallels (in the measurements below the guard never had to drop one). The melody and the rest of the chord still answer the press at once; only the held voices are late, falling together half the time since your last note later (0.2–0.6 s), so they move at your pace with no clock. Play faster than that and the fall is swallowed by the next chord. All four voices always sing (the top row's alto, tenor and bass used to mute them). The side panel names each suspension as figured bass does (4–3, 7–6, 9–8, 6–5, 2–3 …). Lead-in figures (anticipations, passing and neighbour notes) would need the next chord before it is played, so flow doesn't use them.
 

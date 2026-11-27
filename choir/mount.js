@@ -17,8 +17,9 @@
 // in the colour of what it does: home, away or tension. Where the last chord
 // wants to go (wants()), those pads pulse. The right column: eight keys to
 // take the phrase to (keys.js, trip.js). The top row: the home key down or up
-// a fifth, major/minor, flow, latch, and the three voices flow moves: alto,
-// tenor, bass.
+// a fifth, major/minor, hush, then flow beside the three voices it moves:
+// alto, tenor, bass. Latch is always on (each chord rings until the next
+// note); only the L key turns it off.
 //
 // Flow is held, not toggled: hold its pad (or F) with one hand while the
 // other plays the melody, and each note you press while holding it is
@@ -40,8 +41,8 @@ import { phase, tripView } from './trip.js';
 import { suspensions, suspensionName } from './figures.js';
 import { Outputs } from './output.js';
 
-const TOP = ['key ♭', 'key ♯', 'mode', 'flow', 'latch', 'alto', 'tenor', 'bass'];
-const TOP_LABEL = ['♭', '♯', 'mode', 'flow', 'latch', 'alto', 'tenor', 'bass'];
+const TOP = ['key ♭', 'key ♯', 'mode', 'hush', 'flow', 'alto', 'tenor', 'bass'];
+const TOP_LABEL = ['♭', '♯', 'mode', 'hush', 'flow', 'alto', 'tenor', 'bass'];
 const VOICES = ['s', 'a', 't', 'b'];
 const VOICE_NAMES = { s: 'soprano', a: 'alto', t: 'tenor', b: 'bass' };
 const COLOUR = { home: C.GREEN, away: C.RED, tension: C.AMBER };
@@ -97,7 +98,7 @@ const HTML = recording => `
       <p>Columns run do to do. Bottom half low, top half high.</p>
       <p>Each key's four pads are four chords for the same note, settled at the bottom, tense at the top.</p>
       <p>The right column changes key. Green is close, red is far. Pick one, play amber, then green.</p>
-      <p>Top row: key down or up a fifth, major/minor, flow, latch, and the voices flow moves.</p>
+      <p>Top row: key down or up a fifth, major/minor, hush, then flow and the three voices it moves.</p>
       <p>Hold flow (or F) while you play: each lit voice that can holds its note over the change, then falls into the new chord.</p>
     </div>
   </details>
@@ -368,8 +369,8 @@ export function mountChoir(container, { recording = false } = {}) {
     const held = x => grid.held.has(72 + x);
     const top = [
       held(0) ? C.AMBER : C.AMBER_DIM, held(1) ? C.AMBER : C.AMBER_DIM,
-      state.home.mode === 'major' ? C.AMBER : C.RED, flowHeld() ? C.GREEN : C.GREEN_DIM,
-      state.latch ? C.GREEN : C.RED_DIM, ...['a', 't', 'b'].map(v => state.deco[v] ? C.GREEN : C.RED_DIM),
+      state.home.mode === 'major' ? C.AMBER : C.RED, held(3) ? C.RED : C.RED_DIM,
+      flowHeld() ? C.GREEN : C.GREEN_DIM, ...['a', 't', 'b'].map(v => state.deco[v] ? C.GREEN : C.RED_DIM),
     ];
     top.forEach((c, x) => { f.top(x, c); tf.top(x, c); });
     // the destinations: the trip's blinks fast (amber, then green once it can
