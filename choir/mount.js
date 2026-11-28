@@ -27,8 +27,9 @@
 // its note over the change of chord and fall a step into the new one does, a
 // suspension, two or three at once if they can (figures.js suspensions). The
 // melody and the rest of the chord answer the press at once; the held voices
-// fall on their own, half the time since your last note later (between 0.2
-// and 0.6 s), so they move at your pace without a clock. All four voices
+// fall on their own half a beat later, the beat being the lower median of your
+// last four gaps between notes (so a long note doesn't push the fall onto the
+// next chord), between 0.2 and 0.6 s: your pace, without a clock. All four voices
 // always sing.
 //
 // Nothing beside the grid explains it as you play (the colours and the how-to
@@ -126,6 +127,7 @@ export function mountChoir(container, { recording = false } = {}) {
     flowKey: false,               // F held (the flow pad's hold is grid.held)
     flowOn: false,                // switched on by a mouse click on the screen's flow pad
     lastPress: null,              // when the last melody note was pressed (ms), for flow's pace
+    gaps: [],                     // the last four gaps between presses (ms); a pause of 3 s or more isn't one
     deco: { a: true, t: true, b: true },   // the voices flow moves
     preview: new Map(),           // 'col:octave' → { m, rungs, lit, hint } for every playable key
   };
@@ -232,13 +234,23 @@ export function mountChoir(container, { recording = false } = {}) {
   function play(p, r) {
     let chord = p.rungs[r];
     const arriving = state.trip && phase(harm, state.trip.to) === 'arrive';
-    const now = performance.now(), gap = state.lastPress === null ? 700 : now - state.lastPress;
+    const now = performance.now();
+    if (state.lastPress !== null && now - state.lastPress < 3000) state.gaps = [...state.gaps.slice(-3), now - state.lastPress];
     state.lastPress = now;
     const holds = flowHeld() ? suspensions(harm.chords.at(-1), chord, ['a', 't', 'b'].filter(v => state.deco[v])) : [];
     if (holds.length) chord = { ...chord, figures: holds };
     state.chord = harm.commit(chord);
     if (arriving && chord.cadence) state.trip = null;
-    sing(chord, { holds, after: Math.min(600, Math.max(200, gap / 2)) });
+    sing(chord, { holds, after: Math.min(600, Math.max(200, beat() / 2)) });
+  }
+
+  // The player's beat: the lower median of the last four gaps between notes,
+  // so a hymn's long-short counts the short (a half note isn't the beat). Until
+  // two gaps are known, the one there is, but no longer than 700 ms: a piece
+  // that opens on a long note hasn't shown its beat yet.
+  function beat() {
+    const g = [...state.gaps].sort((x, y) => x - y);
+    return g.length < 2 ? Math.min(700, g[0] ?? 700) : g[(g.length - 1) >> 1];
   }
 
   // -------------------------------------------------------------- input --
@@ -298,6 +310,7 @@ export function mountChoir(container, { recording = false } = {}) {
     state.chord = null;
     state.trip = null;
     state.lastPress = null;
+    state.gaps = [];
     state.held.clear();
     label();
   }
