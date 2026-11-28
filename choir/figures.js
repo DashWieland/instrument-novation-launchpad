@@ -21,14 +21,18 @@ import { checkSurface } from '../vendor/choral-counterpoint/engine.js';
 const mod12 = x => ((x % 12) + 12) % 12;
 const VOICES = ['s', 'a', 't', 'b'];
 
-// The voices of `voices` that can suspend (each falls a step into the new
-// chord), dissonant holds first (the held note not in the new chord), then
-// alto, tenor, bass. None after a cadence: the next chord starts a phrase.
-function suspendable(prev, chord, voices) {
+// The voices of `voices` that can suspend, alto first, then tenor, bass: each
+// falls a step into the new chord, holds a note that isn't in it, and makes
+// one of the four suspensions of the textbooks, 4–3, 7–6 and 9–8 over the
+// bass or 2–3 in it. Other holds (a 6–5, a bass held under nothing a step
+// away) sound like a voice arriving late, not a suspension. None after a
+// cadence: the next chord starts a phrase.
+const CLASSIC = new Set(['4–3', '7–6', '9–8', '2–3']);
+export function suspendable(prev, chord, voices = ['a', 't', 'b']) {
   if (!prev || prev.cadence) return [];
   const pcs = new Set([chord.s, chord.a, chord.t, chord.b].map(mod12));
-  return voices.filter(v => v !== 's' && (prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2))
-    .sort((x, y) => Number(pcs.has(mod12(prev[x]))) - Number(pcs.has(mod12(prev[y]))));
+  return voices.filter(v => v !== 's' && (prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2)
+    && !pcs.has(mod12(prev[v])) && CLASSIC.has(suspensionName(held(prev, v), chord)));
 }
 const held = (prev, v) => ({ type: 'suspension', voice: v, pitch: prev[v] });
 

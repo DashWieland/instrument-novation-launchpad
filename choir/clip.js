@@ -104,7 +104,9 @@ export async function toWav(clip, { rate = 44100, tail = 4 } = {}) {
   return encodeWav(await ctx.startRendering());
 }
 
-// 16-bit PCM, channels interleaved.
+// 16-bit PCM, channels interleaved, turned down if need be so the peak sits
+// at -1 dBFS (a dense chord in the room can come close to full scale).
+const CEILING = 0.891;
 export function encodeWav(buffer) {
   const ch = buffer.numberOfChannels, len = buffer.length, rate = buffer.sampleRate;
   const out = new DataView(new ArrayBuffer(44 + len * ch * 2));
@@ -114,8 +116,11 @@ export function encodeWav(buffer) {
   out.setUint32(24, rate, true); out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
   str(36, 'data'); out.setUint32(40, len * ch * 2, true);
   const data = Array.from({ length: ch }, (_, c) => buffer.getChannelData(c));
+  let peak = 0;
+  for (const d of data) for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const gain = peak > CEILING ? CEILING / peak : 1;
   for (let i = 0, at = 44; i < len; i++) for (let c = 0; c < ch; c++, at += 2) {
-    const x = Math.max(-1, Math.min(1, data[c][i]));
+    const x = Math.max(-1, Math.min(1, data[c][i] * gain));
     out.setInt16(at, x < 0 ? x * 0x8000 : x * 0x7fff, true);
   }
   return new Uint8Array(out.buffer);

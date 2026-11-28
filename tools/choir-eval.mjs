@@ -14,7 +14,7 @@ import { Harmonizer, functionOf, CADENTIAL, wants } from '../choir/harmonizer.js
 import { pitchOf, playable } from '../choir/layout.js';
 import { destinations, sameKey, distance } from '../choir/keys.js';
 import { tripView, tripPlay } from '../choir/trip.js';
-import { checkFigures, suspensions, suspensionName } from '../choir/figures.js';
+import { checkFigures, suspendable, suspensions, suspensionName } from '../choir/figures.js';
 import { composePiece, checkChorale } from '../vendor/choral-counterpoint/engine.js';
 
 export function rng(seed) {
@@ -240,7 +240,7 @@ export function playedWithFlow(seed, voices = ['a', 't', 'b']) {
     if (prev) {
       stats.changes++;
       const figs = suspensions(prev, chord, voices);
-      const could = prev.cadence ? 0 : voices.filter(v => prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2).length;
+      const could = suspendable(prev, chord, voices).length;
       stats.dropped += could - figs.length;
       if (figs.length) {
         stats.fitted++;

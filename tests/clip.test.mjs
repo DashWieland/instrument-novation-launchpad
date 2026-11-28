@@ -41,13 +41,18 @@ test('clip: a format-1 MIDI file, a track per voice on church organ', () => {
   assert.ok(hex.includes('00932b50'), 'bass (channel 4) enters at once');
 });
 
-test('clip: WAV, 16-bit PCM, channels interleaved', () => {
-  const data = [new Float32Array([0, 1, -1]), new Float32Array([0.5, -0.5, 2])];
-  const wav = encodeWav({ numberOfChannels: 2, length: 3, sampleRate: 44100, getChannelData: c => data[c] });
-  const view = new DataView(wav.buffer);
-  assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF');
-  assert.equal(String.fromCharCode(...wav.slice(8, 12)), 'WAVE');
+test('clip: WAV, 16-bit PCM, channels interleaved, peaking no higher than -1 dBFS', () => {
+  const wav = (a, b) => {
+    const data = [new Float32Array(a), new Float32Array(b)];
+    const bytes = encodeWav({ numberOfChannels: 2, length: a.length, sampleRate: 44100, getChannelData: c => data[c] });
+    return { bytes, view: new DataView(bytes.buffer) };
+  };
+  const { bytes, view } = wav([0, 0.5, -0.5], [0.25, -0.25, 0.1]);       // quiet enough: as it is
+  assert.equal(String.fromCharCode(...bytes.slice(0, 4)), 'RIFF');
+  assert.equal(String.fromCharCode(...bytes.slice(8, 12)), 'WAVE');
   assert.equal(view.getUint32(24, true), 44100);
   assert.equal(view.getUint32(40, true), 12);
-  assert.deepEqual([0, 1, 2, 3, 4, 5].map(i => view.getInt16(44 + 2 * i, true)), [0, 16383, 32767, -16384, -32768, 32767]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(i => view.getInt16(44 + 2 * i, true)), [0, 8191, 16383, -8192, -16384, 3276]);
+  const hot = wav([0.5, 2], [-1, 0]).view;                              // turned down: the peak at 0.891
+  assert.deepEqual([0, 1, 2, 3].map(i => hot.getInt16(44 + 2 * i, true)), [7298, -14598, 29195, 0]);
 });
