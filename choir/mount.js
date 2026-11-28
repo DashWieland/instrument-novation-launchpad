@@ -27,9 +27,9 @@
 // its note over the change of chord and fall a step into the new one does, a
 // suspension, two or three at once if they can (figures.js suspensions). The
 // melody and the rest of the chord answer the press at once; the held voices
-// fall on their own half a beat later, the beat being the median of your last
-// four gaps between notes (so a long note doesn't push the fall onto the next
-// chord), between 0.2 and 0.6 s: your pace, without a clock. All four voices
+// fall on their own half a beat later, the beat being the lower median of your
+// last four gaps between notes (so a long note doesn't push the fall onto the
+// next chord), between 0.2 and 0.6 s: your pace, without a clock. All four voices
 // always sing.
 //
 // Nothing beside the grid explains it as you play (the colours and the how-to
@@ -244,11 +244,13 @@ export function mountChoir(container, { recording = false } = {}) {
     sing(chord, { holds, after: Math.min(600, Math.max(200, beat() / 2)) });
   }
 
-  // The player's beat: the median of the last few gaps between notes, so the
-  // usual long-short of a hymn tune doesn't stretch it (700 ms before any).
+  // The player's beat: the lower median of the last four gaps between notes,
+  // so a hymn's long-short counts the short (a half note isn't the beat). Until
+  // two gaps are known, the one there is, but no longer than 700 ms: a piece
+  // that opens on a long note hasn't shown its beat yet.
   function beat() {
     const g = [...state.gaps].sort((x, y) => x - y);
-    return g.length ? (g.length % 2 ? g[g.length >> 1] : (g[g.length / 2 - 1] + g[g.length / 2]) / 2) : 700;
+    return g.length < 2 ? Math.min(700, g[0] ?? 700) : g[(g.length - 1) >> 1];
   }
 
   // -------------------------------------------------------------- input --
