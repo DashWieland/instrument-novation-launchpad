@@ -110,27 +110,11 @@ export class Harmonizer {
     return chord;
   }
 
-  // Sing a chord already worked out by peek or options (the one the player chose).
+  // Sing a chord already worked out by peek or ladder (the one the player chose).
   commit(chord) {
     this.chords.push(chord);
     if (chord.cadence) this.fermatas.push(this.chords.length);
     return chord;
-  }
-
-  // Two ways to harmonize `s`: the choir's first choice, and the best chord
-  // with a different name, preferring one that does something else (another
-  // colour on the grid). Both obey the same rules; the second is just less
-  // like what Bach most often wrote. `b` is null if no other chord fits.
-  options(s) {
-    const a = this.peek(s);
-    const pool = new Map();
-    for (let stage = 0; stage < 2 && !pool.size; stage++) this.#search(s, false, stage, null, true, pool);
-    pool.delete(a.name);
-    const rest = [...pool.values()].sort((x, y) => y.score - x.score);
-    const other = rest.find(c => functionOf(CHORDS[this.mode][c.ci].name) !== functionOf(a.name)) ?? rest[0];
-    const b = other ? { s, a: other.a, t: other.t, b: other.b, ci: other.ci, name: CHORDS[this.mode][other.ci].name,
-      cadence: false, stage: other.stage, tonicPc: this.tonicPc, mode: this.mode } : null;
-    return { a, b };
   }
 
   // Four chords for `s`, from most settled to most tense: the ladder a key's
@@ -217,7 +201,7 @@ export class Harmonizer {
     return { V, W };
   }
 
-  // pool: if given, also collect the best voicing of every chord name (options).
+  // pool: if given, also collect the best voicing of every chord name (ladder).
   #search(s, cadence, stage, endings = null, rootOnly = true, pool = null) {
     const { tonicPc: tonic, mode } = this;
     const rel = m => mod12(m - tonic), abspc = r => mod12(r + tonic);

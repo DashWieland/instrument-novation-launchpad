@@ -14,7 +14,7 @@ import { Harmonizer, functionOf, CADENTIAL, wants } from '../choir/harmonizer.js
 import { pitchOf, playable } from '../choir/layout.js';
 import { destinations, sameKey, distance } from '../choir/keys.js';
 import { tripView, tripPlay } from '../choir/trip.js';
-import { chooseFigure, checkFigures } from '../choir/figures.js';
+import { checkFigures, suspensions, suspensionName } from '../choir/figures.js';
 import { composePiece, checkChorale } from '../vendor/choral-counterpoint/engine.js';
 
 export function rng(seed) {
@@ -199,36 +199,6 @@ export function journey(seed, legs = 4) {
   return { h, trips: trips.slice(1) };
 }
 
-// All four pads of a key, played at random: the first-choice chord, the
-// second chord, the figure (falling back to the plain chord when none fits)
-// and the roll (no different in pitch). Single key, so the engine's ornament
-// checker (one key) can read the result.
-export function playedWithPads(seed) {
-  const { tonicPc, mode, melody } = playedMelody(seed);
-  const r = rng(seed * 31 + 7);
-  const h = new Harmonizer(tonicPc, mode);
-  const used = { a: 0, b: 0, figure: 0, none: 0, roll: 0 }, types = {};
-  for (const { s } of melody) {
-    const pad = ['a', 'b', 'figure', 'roll'][Math.floor(r() * 4)];
-    const { a, b } = h.options(s);
-    let chord = a;
-    if (pad === 'b' && b) { chord = b; used.b++; }
-    else if (pad === 'figure') {
-      const f = chooseFigure(h.chords.at(-1), a);
-      if (f) { chord = { ...a, figure: f }; used.figure++; types[f.type] = (types[f.type] || 0) + 1; } else used.none++;
-    } else used[pad === 'b' ? 'a' : pad]++;
-    h.commit(chord);
-  }
-  // What the figures added: the checker's complaints about the decorated
-  // surface, less those it makes about the same chords undecorated (the
-  // melody's own leaps, which the player chose).
-  const decorated = checkFigures(h.chords, tonicPc, mode, h.fermatas).V;
-  const plain = checkFigures(h.chords.map(({ figure, ...c }) => c), tonicPc, mode, h.fermatas).V;
-  const left = [...plain], added = [];
-  for (const v of decorated) { const k = left.indexOf(v); if (k >= 0) left.splice(k, 1); else added.push(v); }
-  return { h, used, types, surface: { V: added } };
-}
-
 // The tension ladder: a random rung of every note's four (single key). Also
 // counts how often the ladder spans settled to tense, and whether, when the
 // last chord wants somewhere (wants()), some key on the grid offers it.
@@ -251,6 +221,47 @@ export function playedWithLadder(seed) {
     h.commit(rungs[Math.floor(r() * 4)]);
   }
   return { h, stats };
+}
+
+// Flow: the tension ladder played as above, flow held on every note, with
+// `voices` lit (alto, tenor, bass by default): every lit voice that can hold
+// over the change does (suspensions), as the page does. Single key, for the
+// ornament checker. Counts how often any suspends, how many at once, how
+// often the checker's guard dropped a voice, by voice and by name, and what
+// the checker says the holds added over the whole piece.
+export function playedWithFlow(seed, voices = ['a', 't', 'b']) {
+  const { tonicPc, mode, melody } = playedMelody(seed);
+  const r = rng(seed * 23 + 5);
+  const h = new Harmonizer(tonicPc, mode);
+  const stats = { changes: 0, fitted: 0, dissonant: 0, held: 0, dropped: 0 }, together = {}, byVoice = {}, names = {};
+  for (const { s } of melody) {
+    let chord = h.ladder(s)[Math.floor(r() * 4)];
+    const prev = h.chords.at(-1);
+    if (prev) {
+      stats.changes++;
+      const figs = suspensions(prev, chord, voices);
+      const could = prev.cadence ? 0 : voices.filter(v => prev[v] - chord[v] === 1 || prev[v] - chord[v] === 2).length;
+      stats.dropped += could - figs.length;
+      if (figs.length) {
+        stats.fitted++;
+        together[figs.length] = (together[figs.length] || 0) + 1;
+        for (const f of figs) {
+          stats.held++;
+          byVoice[f.voice] = (byVoice[f.voice] || 0) + 1;
+          const name = suspensionName(f, chord) || 'unnumbered';
+          names[name] = (names[name] || 0) + 1;
+          if (![chord.s, chord.a, chord.t, chord.b].some(m => (m - f.pitch) % 12 === 0)) stats.dissonant++;
+        }
+        chord = { ...chord, figures: figs };
+      }
+    }
+    h.commit(chord);
+  }
+  const decorated = checkFigures(h.chords, tonicPc, mode, h.fermatas).V;
+  const plain = checkFigures(h.chords.map(({ figure, figures, ...c }) => c), tonicPc, mode, h.fermatas).V;
+  const left = [...plain], added = [];
+  for (const v of decorated) { const k = left.indexOf(v); if (k >= 0) left.splice(k, 1); else added.push(v); }
+  return { h, stats, together, voices: byVoice, names, surface: { V: added } };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -277,22 +288,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (let m = lo; m <= hi; m++) for (const k in t) t[k] += by.get(m)?.[k] ?? 0;
     console.log(`  do ${nm(lo)}–${nm(hi)}: ${t.n} endings · ${(100 * t.ended / t.n).toFixed(0)}% end the phrase · ${(100 * t.closed / t.n).toFixed(0)}% close on I/i · ${t.broke} rule breaks · ${t.invalid} non-cadential`);
   }
-  const P = Array.from({ length: Math.min(N, 1000) }, (_, i) => playedWithPads(i + 1));
   const pc = (a, b) => (100 * a / b).toFixed(0) + '%';
-  const tally = P.reduce((t, p) => { for (const k in p.used) t[k] = (t[k] || 0) + p.used[k]; return t; }, {});
-  const types = P.reduce((t, p) => { for (const k in p.types) t[k] = (t[k] || 0) + p.types[k]; return t; }, {});
-  const chordBreaks = P.reduce((a, p) => a + p.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
-  const surfaceV = P.flatMap(p => p.surface.V);
-  const kinds = {}; for (const v of surfaceV) { const k = v.replace(/ slot \d+| \(.*\)|chords? \d+(-\d+)?:? ?/g, '').trim(); kinds[k] = (kinds[k] || 0) + 1; }
-  const figTries = (tally.figure || 0) + (tally.none || 0);
-  console.log(`all four pads at random: ${P.length} melodies, ${P.reduce((a, p) => a + p.h.chords.length, 0)} chords`);
-  console.log(`  second chord taken ${tally.b} times · figure pad ${figTries} times, a figure fitted ${pc(tally.figure, figTries)}: ${Object.entries(types).map(([k, n]) => `${k} ${n}`).join(', ')}`);
-  console.log(`  chord rule breaks ${chordBreaks} · ornament checker violations the figures added ${surfaceV.length}${surfaceV.length ? ' ' + JSON.stringify(kinds) : ''}`);
   const L = Array.from({ length: Math.min(N, 500) }, (_, i) => playedWithLadder(i + 1));
   const ls = L.reduce((t, l) => { for (const k in l.stats) t[k] = (t[k] || 0) + l.stats[k]; return t; }, {});
   const lBreaks = L.reduce((a, l) => a + l.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
   console.log(`tension ladder, a random rung every note: ${L.length} melodies, ${ls.notes} chords · ${lBreaks} chord rule breaks`);
   console.log(`  distinct chords per key ${(ls.distinct / ls.notes).toFixed(2)} of 4 · spans settled to tense ${pc(ls.span, ls.notes)} · when the last chord wants somewhere (${ls.wanted}), a key offers it ${pc(ls.offered, ls.wanted)}`);
+  const F = Array.from({ length: Math.min(N, 1000) }, (_, i) => playedWithFlow(i + 1));
+  const fs = F.reduce((t, f) => { for (const k in f.stats) t[k] = (t[k] || 0) + f.stats[k]; return t; }, {});
+  const sum = key => F.reduce((t, f) => { for (const k in f[key]) t[k] = (t[k] || 0) + f[key][k]; return t; }, {});
+  const fV = F.flatMap(f => f.surface.V), fBreaks = F.reduce((a, f) => a + f.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
+  console.log(`flow held throughout, alto, tenor and bass lit: ${F.length} melodies, ${fs.changes} chord changes · some voice held over ${pc(fs.fitted, fs.changes)}, ${fs.held} holds, dissonant ${pc(fs.dissonant, fs.held)} · voices at once ${JSON.stringify(sum('together'))} · dropped by the guard ${fs.dropped}`);
+  console.log(`  by voice ${JSON.stringify(sum('voices'))} · by name ${JSON.stringify(sum('names'))}`);
+  console.log(`  chord rule breaks ${fBreaks} · ornament checker violations the suspensions added ${fV.length}${fV.length ? ' ' + JSON.stringify(fV.slice(0, 8)) : ''}`);
   const J = Array.from({ length: Math.min(N, 1000) }, (_, i) => journey(i + 1));
   const trips = J.flatMap(j => j.trips);
   const breaks = J.reduce((a, j) => a + j.h.check().V.filter(v => !v.startsWith('s:')).length, 0);
